@@ -57,3 +57,16 @@ CREATE TABLE IF NOT EXISTS dimension_scores (
         FOREIGN KEY (assessment_id) REFERENCES assessments(id),
     CONSTRAINT uq_assessment_dimension UNIQUE (assessment_id, dimension)
 );
+
+MERGE INTO industries t
+USING (
+    SELECT '550e8400-e29b-41d4-a716-446655440001' AS id, 'Manufacturing' AS name, 'Industrials' AS sector, 72 AS hr_base UNION ALL
+    SELECT '550e8400-e29b-41d4-a716-446655440002', 'Healthcare Services', 'Healthcare', 78 UNION ALL
+    SELECT '550e8400-e29b-41d4-a716-446655440003', 'Business Services', 'Services', 75 UNION ALL
+    SELECT '550e8400-e29b-41d4-a716-446655440004', 'Retail', 'Consumer', 70 UNION ALL
+    SELECT '550e8400-e29b-41d4-a716-446655440005', 'Financial Services', 'Financial', 80
+) s
+ON t.id = s.id
+WHEN NOT MATCHED THEN
+INSERT (id, name, sector, hr_base)
+VALUES (s.id, s.name, s.sector, s.hr_base);
