@@ -1,4 +1,10 @@
 from __future__ import annotations
+import os
+from app.services.redis_cache import cache_get_json, cache_set_json
+from app.services.redis_cache import cache_delete
+from app.config import settings
+
+
 
 from datetime import datetime
 from typing import Any
@@ -101,6 +107,14 @@ def list_companies(
 
 @router.get("/{company_id}", response_model=CompanyOut)
 def get_company(company_id: str) -> CompanyOut:
+    cache_key = f"company:{company_id}"
+
+    # 1) Try Redis first
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return CompanyOut(**cached)
+
+    # 2) Fallback to Snowflake
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
@@ -115,10 +129,22 @@ def get_company(company_id: str) -> CompanyOut:
         row = cur.fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Company not found")
-        return _row_to_company_out(row)
+
+        company = _row_to_company_out(row)
+
+        # 3) Store in Redis with TTL
+        cache_set_json(
+            cache_key,
+            company.model_dump(),
+            settings.redis_ttl_seconds,
+        )
+
+        return company
     finally:
         cur.close()
         conn.close()
+
+
 
 
 @router.put("/{company_id}", response_model=CompanyOut)
@@ -176,6 +202,7 @@ def update_company(company_id: str, payload: CompanyUpdate) -> CompanyOut:
             (company_id,),
         )
         row = cur.fetchone()
+        cache_delete(f"company:{company_id}")
         return _row_to_company_out(row)
     finally:
         cur.close()
@@ -197,6 +224,7 @@ def delete_company(company_id: str) -> None:
         )
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Company not found")
+        cache_delete(f"company:{company_id}")
         return None
     finally:
         cur.close()
