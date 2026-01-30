@@ -12,6 +12,7 @@ class Settings(BaseSettings):
  
     # Redis
     redis_url: str = "redis://localhost:6379/0"
+    redis_ttl_seconds: int = 300
  
     # Snowflake
     snowflake_account: str | None = None
