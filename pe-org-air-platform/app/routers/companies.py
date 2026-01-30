@@ -112,7 +112,9 @@ def get_company(company_id: str) -> CompanyOut:
     # 1) Try Redis first
     cached = cache_get_json(cache_key)
     if cached is not None:
-        return CompanyOut(**cached)
+        print("CACHE HIT", cache_key)
+    else:
+        print("CACHE MISS", cache_key)
 
     # 2) Fallback to Snowflake
     conn = get_snowflake_connection()
