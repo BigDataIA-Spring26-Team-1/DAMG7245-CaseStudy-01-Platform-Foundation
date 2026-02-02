@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime
 from typing import Any
 from uuid import uuid4
+from enum import Enum
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -14,11 +14,15 @@ from app.models.pagination import Page
 from app.services.redis_cache import cache_delete, cache_get_json, cache_set_json
 from app.services.snowflake import get_snowflake_connection
 
+
+def _enum_to_value(x: Any) -> Any:
+    return x.value if isinstance(x, Enum) else x
+
+
 router = APIRouter(prefix="/assessments")
 
 
 def _row_to_assessment_out(row: tuple[Any, ...]) -> AssessmentOut:
-    # Order must match SELECT columns
     return AssessmentOut(
         id=row[0],
         company_id=row[1],
@@ -54,7 +58,6 @@ def create_assessment(payload: AssessmentCreate) -> AssessmentOut:
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
-        # ensure company exists and not deleted
         cur.execute(
             "SELECT 1 FROM companies WHERE id = %s AND is_deleted = FALSE",
             (payload.company_id,),
@@ -72,7 +75,7 @@ def create_assessment(payload: AssessmentCreate) -> AssessmentOut:
             (
                 assessment_id,
                 payload.company_id,
-                payload.assessment_type,
+                _enum_to_value(payload.assessment_type),
                 payload.assessment_date,
                 payload.primary_assessor,
                 payload.secondary_assessor,
@@ -93,7 +96,6 @@ def create_assessment(payload: AssessmentCreate) -> AssessmentOut:
         if row is None:
             raise HTTPException(status_code=500, detail="Failed to create assessment")
 
-        # invalidate any company-specific list caches if you add them later
         cache_delete(f"assessment:{assessment_id}")
         cache_delete(f"assessment_dimensions:{assessment_id}")
 
@@ -188,7 +190,6 @@ def update_assessment(assessment_id: str, payload: AssessmentUpdate) -> Assessme
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
-        # ensure exists
         cur.execute("SELECT 1 FROM assessments WHERE id = %s", (assessment_id,))
         if cur.fetchone() is None:
             raise HTTPException(status_code=404, detail="Assessment not found")
@@ -198,7 +199,7 @@ def update_assessment(assessment_id: str, payload: AssessmentUpdate) -> Assessme
 
         if payload.status is not None:
             updates.append("status = %s")
-            params.append(payload.status)
+            params.append(_enum_to_value(payload.status))
         if payload.primary_assessor is not None:
             updates.append("primary_assessor = %s")
             params.append(payload.primary_assessor)
@@ -232,8 +233,6 @@ def update_assessment(assessment_id: str, payload: AssessmentUpdate) -> Assessme
         conn.close()
 
 
-# ---------- Dimension scores under an assessment ----------
-
 @router.get("/{assessment_id}/dimension-scores", response_model=list[DimensionScoreOut])
 def list_dimension_scores(assessment_id: str) -> list[DimensionScoreOut]:
     cache_key = f"assessment_dimensions:{assessment_id}"
@@ -244,7 +243,6 @@ def list_dimension_scores(assessment_id: str) -> list[DimensionScoreOut]:
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
-        # ensure assessment exists
         cur.execute("SELECT 1 FROM assessments WHERE id = %s", (assessment_id,))
         if cur.fetchone() is None:
             raise HTTPException(status_code=404, detail="Assessment not found")
@@ -270,18 +268,15 @@ def list_dimension_scores(assessment_id: str) -> list[DimensionScoreOut]:
 
 @router.post("/{assessment_id}/dimension-scores", response_model=DimensionScoreOut, status_code=201)
 def upsert_dimension_score(assessment_id: str, payload: DimensionScoreCreate) -> DimensionScoreOut:
-    # force the assessment_id from path (client can’t spoof)
-    dim_id = str(uuid4())
+    new_id = str(uuid4())
 
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
-        # ensure assessment exists
         cur.execute("SELECT 1 FROM assessments WHERE id = %s", (assessment_id,))
         if cur.fetchone() is None:
             raise HTTPException(status_code=404, detail="Assessment not found")
 
-        # MERGE to satisfy UNIQUE(assessment_id, dimension)
         cur.execute(
             """
             MERGE INTO dimension_scores t
@@ -306,12 +301,12 @@ def upsert_dimension_score(assessment_id: str, payload: DimensionScoreCreate) ->
             """,
             (
                 assessment_id,
-                payload.dimension,
+                _enum_to_value(payload.dimension),
                 payload.score,
                 payload.weight,
                 payload.confidence,
                 payload.evidence_count,
-                dim_id,
+                new_id,
             ),
         )
 
@@ -321,7 +316,7 @@ def upsert_dimension_score(assessment_id: str, payload: DimensionScoreCreate) ->
             FROM dimension_scores
             WHERE assessment_id = %s AND dimension = %s
             """,
-            (assessment_id, payload.dimension),
+            (assessment_id, _enum_to_value(payload.dimension)),
         )
         row = cur.fetchone()
         if row is None:
