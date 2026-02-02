@@ -1,4 +1,7 @@
 from __future__ import annotations
+from app.models.pagination import Page
+from fastapi import Query
+
 import math
 import os
 from app.services.redis_cache import cache_get_json, cache_set_json
@@ -83,80 +86,54 @@ def create_company(payload: CompanyCreate) -> CompanyOut:
 
 
 @router.get("", response_model=Page[CompanyOut])
-
 def list_companies(
-
-    page: int = Query(default=1, ge=1),
-
-    page_size: int = Query(default=20, ge=1, le=100),
-
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
 ) -> Page[CompanyOut]:
 
     offset = (page - 1) * page_size
- 
-    conn = get_snowflake_connection()
 
+    conn = get_snowflake_connection()
     cur = conn.cursor()
 
     try:
-
         # total count
-
         cur.execute(
-
-            "SELECT COUNT(*) FROM companies WHERE is_deleted = FALSE"
-
-        )
-
-        total = int(cur.fetchone()[0])
-
-        total_pages = max(1, math.ceil(total / page_size)) if total else 1
- 
-        # page rows
-
-        cur.execute(
-
             """
-
-            SELECT id, name, ticker, industry_id, position_factor, is_deleted, created_at, updated_at
-
+            SELECT COUNT(*)
             FROM companies
-
             WHERE is_deleted = FALSE
+            """
+        )
+        total = cur.fetchone()[0]
 
+        # paged data
+        cur.execute(
+            """
+            SELECT id, name, ticker, industry_id, position_factor,
+                   is_deleted, created_at, updated_at
+            FROM companies
+            WHERE is_deleted = FALSE
             ORDER BY created_at DESC
-
             LIMIT %s OFFSET %s
-
             """,
-
             (page_size, offset),
-
         )
 
         rows = cur.fetchall()
-
         items = [_row_to_company_out(r) for r in rows]
- 
-        return Page[CompanyOut](
 
-            page=page,
-
-            page_size=page_size,
-
-            total=total,
-
-            total_pages=total_pages,
-
+        return Page.create(
             items=items,
-
+            page=page,
+            page_size=page_size,
+            total=total,
         )
 
     finally:
-
         cur.close()
-
         conn.close()
+
 
  
 
