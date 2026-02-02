@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     app_name: str = "pe-org-air-platform"
     app_env: str = "dev"
     log_level: str = "INFO"
+    api_prefix: str = "/api/v1"
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"
