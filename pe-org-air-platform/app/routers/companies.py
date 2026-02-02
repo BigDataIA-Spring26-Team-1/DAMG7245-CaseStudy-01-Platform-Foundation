@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 import os
 from app.services.redis_cache import cache_get_json, cache_set_json
 from app.services.redis_cache import cache_delete
@@ -14,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.models.company import CompanyCreate, CompanyOut, CompanyUpdate
 from app.services.snowflake import get_snowflake_connection
+from app.models.pagination import Page
 
 router = APIRouter(prefix="/companies")
 
@@ -80,29 +82,83 @@ def create_company(payload: CompanyCreate) -> CompanyOut:
         conn.close()
 
 
-@router.get("", response_model=list[CompanyOut])
+@router.get("", response_model=Page[CompanyOut])
+
 def list_companies(
-    limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-) -> list[CompanyOut]:
+
+    page: int = Query(default=1, ge=1),
+
+    page_size: int = Query(default=20, ge=1, le=100),
+
+) -> Page[CompanyOut]:
+
+    offset = (page - 1) * page_size
+ 
     conn = get_snowflake_connection()
+
     cur = conn.cursor()
+
     try:
+
+        # total count
+
         cur.execute(
-            """
-            SELECT id, name, ticker, industry_id, position_factor, is_deleted, created_at, updated_at
-            FROM companies
-            WHERE is_deleted = FALSE
-            ORDER BY created_at DESC
-            LIMIT %s OFFSET %s
-            """,
-            (limit, offset),
+
+            "SELECT COUNT(*) FROM companies WHERE is_deleted = FALSE"
+
         )
+
+        total = int(cur.fetchone()[0])
+
+        total_pages = max(1, math.ceil(total / page_size)) if total else 1
+ 
+        # page rows
+
+        cur.execute(
+
+            """
+
+            SELECT id, name, ticker, industry_id, position_factor, is_deleted, created_at, updated_at
+
+            FROM companies
+
+            WHERE is_deleted = FALSE
+
+            ORDER BY created_at DESC
+
+            LIMIT %s OFFSET %s
+
+            """,
+
+            (page_size, offset),
+
+        )
+
         rows = cur.fetchall()
-        return [_row_to_company_out(r) for r in rows]
+
+        items = [_row_to_company_out(r) for r in rows]
+ 
+        return Page[CompanyOut](
+
+            page=page,
+
+            page_size=page_size,
+
+            total=total,
+
+            total_pages=total_pages,
+
+            items=items,
+
+        )
+
     finally:
+
         cur.close()
+
         conn.close()
+
+ 
 
 
 @router.get("/{company_id}", response_model=CompanyOut)
