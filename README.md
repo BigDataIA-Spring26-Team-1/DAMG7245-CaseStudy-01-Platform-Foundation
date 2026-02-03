@@ -115,9 +115,3 @@ poetry run pytest
 ## Known Limitations
 - S3 integration is a connectivity check only (no uploads in this template).
 - Schema is applied manually (no migrations included).
-
-## Screenshots
-Include screenshots for:
-- `/health` response
-- Swagger UI (`/docs`)
-- Successful `pytest` run
