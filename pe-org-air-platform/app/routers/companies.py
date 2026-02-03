@@ -33,15 +33,16 @@ def _row_to_company_out(row: tuple[Any, ...]) -> CompanyOut:
 def create_company(payload: CompanyCreate) -> CompanyOut:
     company_id = str(uuid4())
     now = datetime.utcnow()
+    industry_id = str(payload.industry_id) if payload.industry_id is not None else None
 
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
         # Optional industry existence check (recommended)
-        if payload.industry_id:
+        if industry_id:
             cur.execute(
                 "SELECT 1 FROM industries WHERE id = %s",
-                (payload.industry_id,),
+                (industry_id,),
             )
             if cur.fetchone() is None:
                 raise HTTPException(status_code=400, detail="Invalid industry_id")
@@ -55,7 +56,7 @@ def create_company(payload: CompanyCreate) -> CompanyOut:
                 company_id,
                 payload.name,
                 payload.ticker,
-                payload.industry_id,
+                industry_id,
                 payload.position_factor,
                 now,
                 now,
@@ -222,8 +223,9 @@ def update_company(company_id: str, payload: CompanyUpdate) -> CompanyOut:
             raise HTTPException(status_code=404, detail="Company not found")
 
         # Optional industry existence check
-        if payload.industry_id:
-            cur.execute("SELECT 1 FROM industries WHERE id = %s", (payload.industry_id,))
+        industry_id = str(payload.industry_id) if payload.industry_id is not None else None
+        if industry_id:
+            cur.execute("SELECT 1 FROM industries WHERE id = %s", (industry_id,))
             if cur.fetchone() is None:
                 raise HTTPException(status_code=400, detail="Invalid industry_id")
 
@@ -239,7 +241,7 @@ def update_company(company_id: str, payload: CompanyUpdate) -> CompanyOut:
             params.append(payload.ticker)
         if payload.industry_id is not None:
             updates.append("industry_id = %s")
-            params.append(payload.industry_id)
+            params.append(industry_id)
         if payload.position_factor is not None:
             updates.append("position_factor = %s")
             params.append(payload.position_factor)

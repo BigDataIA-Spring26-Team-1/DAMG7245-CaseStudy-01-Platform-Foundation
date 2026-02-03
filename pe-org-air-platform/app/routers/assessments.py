@@ -96,13 +96,14 @@ def get_dimension_weights() -> dict[str, float]:
 @router.post("", response_model=AssessmentOut, status_code=201)
 def create_assessment(payload: AssessmentCreate) -> AssessmentOut:
     assessment_id = str(uuid4())
+    company_id = str(payload.company_id)
 
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
         cur.execute(
             "SELECT 1 FROM companies WHERE id = %s AND is_deleted = FALSE",
-            (payload.company_id,),
+            (company_id,),
         )
         if cur.fetchone() is None:
             raise HTTPException(status_code=400, detail="Invalid company_id")
@@ -117,7 +118,7 @@ def create_assessment(payload: AssessmentCreate) -> AssessmentOut:
             """,
             (
                 assessment_id,
-                payload.company_id,
+                company_id,
                 _enum_to_value(payload.assessment_type),
                 payload.assessment_date,
                 payload.primary_assessor,
