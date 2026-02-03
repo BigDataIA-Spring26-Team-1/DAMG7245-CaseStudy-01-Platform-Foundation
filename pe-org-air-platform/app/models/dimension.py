@@ -43,6 +43,13 @@ class DimensionScoreCreate(BaseModel):
         return self
 
 
+class DimensionScoreUpdate(BaseModel):
+    score: float | None = Field(default=None, ge=0, le=100)
+    weight: float | None = Field(default=None, ge=0, le=1)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    evidence_count: int | None = Field(default=None, ge=0)
+
+
 class DimensionScoreOut(BaseModel):
     id: UUID
     assessment_id: UUID

@@ -47,3 +47,11 @@ class CompanyOut(BaseModel):
     is_deleted: bool
     created_at: datetime
     updated_at: datetime | None
+
+
+class IndustryOut(BaseModel):
+    id: UUID
+    name: str
+    sector: str
+    hr_base: float | None = None
+    created_at: datetime | None = None
