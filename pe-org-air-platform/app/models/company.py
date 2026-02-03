@@ -3,13 +3,24 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CompanyCreate(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "name": "Acme Corp",
+                    "ticker": "ACME",
+                    "position_factor": 0.0,
+                }
+            ]
+        }
+    )
     name: str = Field(..., min_length=1, max_length=255)
     ticker: str | None = Field(default=None, min_length=1, max_length=10)
-    industry_id: UUID
+    industry_id: UUID | None = None
     position_factor: float = Field(default=0.0, ge=-1.0, le=1.0)
 
     @field_validator("ticker")
@@ -23,6 +34,18 @@ class CompanyCreate(BaseModel):
 
 
 class CompanyUpdate(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "name": "string",
+                    "ticker": "string",
+                    "industry_id": None,
+                    "position_factor": 0.0,
+                }
+            ]
+        }
+    )
     name: str | None = Field(default=None, min_length=1, max_length=255)
     ticker: str | None = Field(default=None, min_length=1, max_length=10)
     industry_id: UUID | None = None
@@ -42,7 +65,7 @@ class CompanyOut(BaseModel):
     id: UUID
     name: str
     ticker: str | None
-    industry_id: UUID
+    industry_id: UUID | None
     position_factor: float
     is_deleted: bool
     created_at: datetime
