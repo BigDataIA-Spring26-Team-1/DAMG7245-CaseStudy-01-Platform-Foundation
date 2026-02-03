@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from pydantic import BaseModel, Field
+from uuid import UUID
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class DimensionName(StrEnum):
@@ -15,18 +17,35 @@ class DimensionName(StrEnum):
     culture_change = "culture_change"
 
 
+DEFAULT_DIMENSION_WEIGHTS: dict[DimensionName, float] = {
+    DimensionName.data_infrastructure: 0.14,
+    DimensionName.ai_governance: 0.14,
+    DimensionName.technology_stack: 0.14,
+    DimensionName.talent_skills: 0.14,
+    DimensionName.leadership_vision: 0.14,
+    DimensionName.use_case_portfolio: 0.15,
+    DimensionName.culture_change: 0.15,
+}
+
+
 class DimensionScoreCreate(BaseModel):
-    assessment_id: str
+    assessment_id: UUID
     dimension: DimensionName
     score: float = Field(ge=0, le=100)
     weight: float | None = Field(default=None, ge=0, le=1)
     confidence: float = Field(default=0.8, ge=0, le=1)
     evidence_count: int = Field(default=0, ge=0)
 
+    @model_validator(mode="after")
+    def apply_default_weight(self):
+        if self.weight is None:
+            self.weight = DEFAULT_DIMENSION_WEIGHTS[self.dimension]
+        return self
+
 
 class DimensionScoreOut(BaseModel):
-    id: str
-    assessment_id: str
+    id: UUID
+    assessment_id: UUID
     dimension: DimensionName
     score: float
     weight: float | None = None
