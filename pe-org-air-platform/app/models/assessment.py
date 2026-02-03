@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from enum import StrEnum
-from pydantic import BaseModel, Field
+from uuid import UUID
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class AssessmentType(StrEnum):
@@ -21,22 +23,48 @@ class AssessmentStatus(StrEnum):
 
 
 class AssessmentCreate(BaseModel):
-    company_id: str
+    company_id: UUID
     assessment_type: AssessmentType
-    assessment_date: date
+    assessment_date: date = Field(default_factory=lambda: datetime.now(timezone.utc).date())
     primary_assessor: str | None = None
     secondary_assessor: str | None = None
+    vr_score: float | None = Field(default=None, ge=0, le=100)
+    confidence_lower: float | None = Field(default=None, ge=0, le=100)
+    confidence_upper: float | None = Field(default=None, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def validate_confidence_bounds(self):
+        if (
+            self.confidence_lower is not None
+            and self.confidence_upper is not None
+            and self.confidence_lower > self.confidence_upper
+        ):
+            raise ValueError("confidence_lower must be <= confidence_upper")
+        return self
 
 
 class AssessmentUpdate(BaseModel):
     status: AssessmentStatus | None = None
     primary_assessor: str | None = None
     secondary_assessor: str | None = None
+    vr_score: float | None = Field(default=None, ge=0, le=100)
+    confidence_lower: float | None = Field(default=None, ge=0, le=100)
+    confidence_upper: float | None = Field(default=None, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def validate_confidence_bounds(self):
+        if (
+            self.confidence_lower is not None
+            and self.confidence_upper is not None
+            and self.confidence_lower > self.confidence_upper
+        ):
+            raise ValueError("confidence_lower must be <= confidence_upper")
+        return self
 
 
 class AssessmentOut(BaseModel):
-    id: str
-    company_id: str
+    id: UUID
+    company_id: UUID
     assessment_type: AssessmentType
     assessment_date: date
     status: AssessmentStatus
