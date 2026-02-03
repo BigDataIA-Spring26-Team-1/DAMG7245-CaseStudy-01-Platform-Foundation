@@ -62,6 +62,10 @@ class AssessmentUpdate(BaseModel):
         return self
 
 
+class AssessmentStatusUpdate(BaseModel):
+    status: AssessmentStatus
+
+
 class AssessmentOut(BaseModel):
     id: UUID
     company_id: UUID
