@@ -19,7 +19,8 @@ def mock_redis(monkeypatch):
     def _get_json(key: str):
         return store.get(key)
 
-    def _set_json(key: str, value, ttl: int):
+    # FIXED: Changed 'ttl' to 'ttl_seconds' to match real app code
+    def _set_json(key: str, value, ttl_seconds: int):
         store[key] = value
 
     def _delete(key: str):

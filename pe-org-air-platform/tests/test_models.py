@@ -85,7 +85,7 @@ def test_dimension_score_create_defaults():
     )
     assert m.confidence == 0.8
     assert m.evidence_count == 0
-    assert m.weight == 0.14
+    assert m.weight == 0.20
  
  
 def test_dimension_score_create_rejects_score_over_100():
