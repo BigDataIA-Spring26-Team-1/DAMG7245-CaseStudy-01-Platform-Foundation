@@ -9,7 +9,8 @@ SCORE_ID = "550e8400-e29b-41d4-a716-446655440006"
  
  
 def _payload_to_dict(payload):
-    return payload.model_dump() if hasattr(payload, "model_dump") else payload
+    # mode='json' ensures UUIDs are converted to strings for comparison
+    return payload.model_dump(mode='json') if hasattr(payload, "model_dump") else payload
  
  
 def test_health_ok(client, monkeypatch):
@@ -212,7 +213,7 @@ def test_update_company_no_fields(client, fake_sf):
  
     r = client.put(f"/api/v1/companies/{COMPANY_ID}", json={})
     assert r.status_code == 200
-    assert r.json()["id"] == "company-1"
+    assert r.json()["id"] == COMPANY_ID
  
  
 def test_update_company_with_fields(client, fake_sf):
@@ -307,7 +308,7 @@ def test_create_assessment_invalid_company(client, fake_sf):
  
  
 def test_get_dimension_scores_empty(client, fake_sf):
-    fake_sf._one = (1,)
+    fake_sf._one = (0,)
     fake_sf._all = []
  
     r = client.get(f"/api/v1/assessments/{ASSESSMENT_ID}/scores?page=1&page_size=20")
