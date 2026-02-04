@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Optional
 
 import redis
 
 from app.config import settings
+
+logger = logging.getLogger("uvicorn.error")
 
 
 def get_redis_client() -> redis.Redis:
@@ -32,7 +35,9 @@ def cache_get_json(key: str) -> Optional[Any]:
     r = get_redis_client()
     val = r.get(key)
     if not val:
+        logger.info("cache_miss key=%s", key)
         return None
+    logger.info("cache_hit key=%s", key)
     return json.loads(val)
 
 
