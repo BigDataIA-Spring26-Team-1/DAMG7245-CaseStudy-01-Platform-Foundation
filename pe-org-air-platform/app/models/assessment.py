@@ -48,10 +48,8 @@ class AssessmentUpdate(BaseModel):
             raise ValueError("confidence_lower must be <= confidence_upper")
         return self
 
-# --- THIS WAS MISSING ---
 class AssessmentStatusUpdate(BaseModel):
     status: AssessmentStatus
-# ------------------------
 
 class AssessmentOut(BaseModel):
     id: UUID

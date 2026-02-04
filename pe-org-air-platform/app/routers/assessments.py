@@ -186,6 +186,7 @@ def update_assessment_status(id: UUID, status_update: AssessmentStatusUpdate):
         cur.execute("SELECT id FROM assessments WHERE id = %s", (str(id),))
         if not cur.fetchone():
             raise HTTPException(status_code=404, detail="Assessment not found")
+        current_status = AssessmentStatus(row[0])
 
         cur.execute(
             "UPDATE assessments SET status = %s WHERE id = %s",
@@ -223,6 +224,12 @@ def get_dimension_scores(
         # Fetch
         limit = page_size
         offset = (page - 1) * page_size
+        cur.execute(
+            "SELECT COUNT(*) FROM dimension_scores WHERE assessment_id = %s",
+            (assessment_id,),
+        )
+        total = int(cur.fetchone()[0])
+
         cur.execute(
             """
             SELECT id, assessment_id, dimension, score, weight, confidence, evidence_count, created_at

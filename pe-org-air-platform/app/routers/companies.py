@@ -1,14 +1,4 @@
 from __future__ import annotations
-from app.models.pagination import Page
-from fastapi import Query
-
-import math
-import os
-from app.services.redis_cache import cache_get_json, cache_set_json
-from app.services.redis_cache import cache_delete
-from app.config import settings
-
-
 
 from datetime import datetime
 from typing import Any
@@ -16,9 +6,11 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.models.company import CompanyCreate, CompanyOut, CompanyUpdate
-from app.services.snowflake import get_snowflake_connection
+from app.config import settings
+from app.models.company import CompanyCreate, CompanyOut, CompanyUpdate, IndustryOut
 from app.models.pagination import Page
+from app.services.redis_cache import cache_delete, cache_get_json, cache_set_json
+from app.services.snowflake import get_snowflake_connection
 
 router = APIRouter(prefix="/companies")
 
@@ -41,15 +33,16 @@ def _row_to_company_out(row: tuple[Any, ...]) -> CompanyOut:
 def create_company(payload: CompanyCreate) -> CompanyOut:
     company_id = str(uuid4())
     now = datetime.utcnow()
+    industry_id = str(payload.industry_id) if payload.industry_id is not None else None
 
     conn = get_snowflake_connection()
     cur = conn.cursor()
     try:
         # Optional industry existence check (recommended)
-        if payload.industry_id:
+        if industry_id:
             cur.execute(
                 "SELECT 1 FROM industries WHERE id = %s",
-                (payload.industry_id,),
+                (industry_id,),
             )
             if cur.fetchone() is None:
                 raise HTTPException(status_code=400, detail="Invalid industry_id")
@@ -63,7 +56,7 @@ def create_company(payload: CompanyCreate) -> CompanyOut:
                 company_id,
                 payload.name,
                 payload.ticker,
-                payload.industry_id,
+                industry_id,
                 payload.position_factor,
                 now,
                 now,
@@ -79,7 +72,13 @@ def create_company(payload: CompanyCreate) -> CompanyOut:
             (company_id,),
         )
         row = cur.fetchone()
-        return _row_to_company_out(row)
+        company = _row_to_company_out(row)
+        cache_set_json(
+            f"company:{company.id}",
+            company,
+            settings.redis_ttl_company_seconds,
+        )
+        return company
     finally:
         cur.close()
         conn.close()
@@ -135,7 +134,39 @@ def list_companies(
         conn.close()
 
 
- 
+@router.get("/industries", response_model=list[IndustryOut])
+def list_industries() -> list[IndustryOut]:
+    cache_key = "industries:list"
+    cached = cache_get_json(cache_key)
+    if cached is not None:
+        return [IndustryOut(**x) for x in cached]
+
+    conn = get_snowflake_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, name, sector, hr_base, created_at
+            FROM industries
+            ORDER BY name ASC
+            """
+        )
+        rows = cur.fetchall()
+        industries = [
+            IndustryOut(
+                id=r[0],
+                name=r[1],
+                sector=r[2],
+                hr_base=float(r[3]) if r[3] is not None else None,
+                created_at=r[4],
+            )
+            for r in rows
+        ]
+        cache_set_json(cache_key, [x.model_dump() for x in industries], settings.redis_ttl_industries_seconds)
+        return industries
+    finally:
+        cur.close()
+        conn.close()
 
 
 @router.get("/{company_id}", response_model=CompanyOut)
@@ -145,9 +176,7 @@ def get_company(company_id: str) -> CompanyOut:
     # 1) Try Redis first
     cached = cache_get_json(cache_key)
     if cached is not None:
-        print("CACHE HIT", cache_key)
-    else:
-        print("CACHE MISS", cache_key)
+        return CompanyOut(**cached)
 
     # 2) Fallback to Snowflake
     conn = get_snowflake_connection()
@@ -170,16 +199,14 @@ def get_company(company_id: str) -> CompanyOut:
         # 3) Store in Redis with TTL
         cache_set_json(
             cache_key,
-            company.model_dump(),
-            settings.redis_ttl_seconds,
+            company,
+            settings.redis_ttl_company_seconds,
         )
 
         return company
     finally:
         cur.close()
         conn.close()
-
-
 
 
 @router.put("/{company_id}", response_model=CompanyOut)
@@ -196,8 +223,9 @@ def update_company(company_id: str, payload: CompanyUpdate) -> CompanyOut:
             raise HTTPException(status_code=404, detail="Company not found")
 
         # Optional industry existence check
-        if payload.industry_id:
-            cur.execute("SELECT 1 FROM industries WHERE id = %s", (payload.industry_id,))
+        industry_id = str(payload.industry_id) if payload.industry_id is not None else None
+        if industry_id:
+            cur.execute("SELECT 1 FROM industries WHERE id = %s", (industry_id,))
             if cur.fetchone() is None:
                 raise HTTPException(status_code=400, detail="Invalid industry_id")
 
@@ -213,7 +241,7 @@ def update_company(company_id: str, payload: CompanyUpdate) -> CompanyOut:
             params.append(payload.ticker)
         if payload.industry_id is not None:
             updates.append("industry_id = %s")
-            params.append(payload.industry_id)
+            params.append(industry_id)
         if payload.position_factor is not None:
             updates.append("position_factor = %s")
             params.append(payload.position_factor)
@@ -237,8 +265,13 @@ def update_company(company_id: str, payload: CompanyUpdate) -> CompanyOut:
             (company_id,),
         )
         row = cur.fetchone()
-        cache_delete(f"company:{company_id}")
-        return _row_to_company_out(row)
+        company = _row_to_company_out(row)
+        cache_set_json(
+            f"company:{company_id}",
+            company,
+            settings.redis_ttl_company_seconds,
+        )
+        return company
     finally:
         cur.close()
         conn.close()

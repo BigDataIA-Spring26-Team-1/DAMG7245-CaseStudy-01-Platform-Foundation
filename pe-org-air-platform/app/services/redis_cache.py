@@ -1,17 +1,21 @@
-from __future__ import annotations    
-import redis
-from app.config import settings
+from __future__ import annotations
+
 import json
-import os
+import logging
 from typing import Any, Optional
 
+import redis
 
- 
+from app.config import settings
+
+logger = logging.getLogger("uvicorn.error")
+
+
 def get_redis_client() -> redis.Redis:
     # decode_responses=True gives you strings instead of bytes
     return redis.Redis.from_url(settings.redis_url, decode_responses=True)
- 
- 
+
+
 def ping_redis() -> tuple[bool, str]:
     try:
         client = get_redis_client()
@@ -19,35 +23,27 @@ def ping_redis() -> tuple[bool, str]:
         return (True, "ok") if ok else (False, "ping_failed")
     except Exception as e:
         return (False, f"{type(e).__name__}: {e}")
-    
-
-def get_redis_client() -> redis.Redis:
-    host = os.getenv("REDIS_HOST", "localhost")
-    port = int(os.getenv("REDIS_PORT", "6379"))
-    db = int(os.getenv("REDIS_DB", "0"))
-    # decode_responses=True makes values come back as str (easier for JSON)
-    return redis.Redis(host=host, port=port, db=db, decode_responses=True)
 
 
-def redis_ping() -> tuple[bool, str]:
-    try:
-        r = get_redis_client()
-        return (r.ping() is True, "ok")
-    except Exception as e:
-        return (False, str(e))
+def _to_jsonable(payload: Any) -> Any:
+    if hasattr(payload, "model_dump"):
+        return payload.model_dump()
+    return payload
 
 
-def cache_get_json(key: str) -> Optional[dict[str, Any]]:
+def cache_get_json(key: str) -> Optional[Any]:
     r = get_redis_client()
     val = r.get(key)
     if not val:
+        logger.info("cache_miss key=%s", key)
         return None
+    logger.info("cache_hit key=%s", key)
     return json.loads(val)
 
 
-def cache_set_json(key: str, payload: dict[str, Any], ttl_seconds: int) -> None:
+def cache_set_json(key: str, payload: Any, ttl_seconds: int) -> None:
     r = get_redis_client()
-    r.setex(key, ttl_seconds, json.dumps(payload, default=str))
+    r.setex(key, ttl_seconds, json.dumps(_to_jsonable(payload), default=str))
 
 
 def cache_delete(key: str) -> None:
