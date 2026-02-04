@@ -1,18 +1,14 @@
 from __future__ import annotations
-
 from datetime import date, datetime, timezone
 from enum import StrEnum
 from uuid import UUID
-
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
 
 class AssessmentType(StrEnum):
     screening = "screening"
     due_diligence = "due_diligence"
     quarterly = "quarterly"
     exit_prep = "exit_prep"
-
 
 class AssessmentStatus(StrEnum):
     draft = "draft"
@@ -21,24 +17,8 @@ class AssessmentStatus(StrEnum):
     approved = "approved"
     superseded = "superseded"
 
-
 class AssessmentCreate(BaseModel):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "examples": [
-                {
-                    "company_id": None,
-                    "assessment_type": "screening",
-                    "assessment_date": "2026-02-03",
-                    "primary_assessor": "string",
-                    "secondary_assessor": "string",
-                    "vr_score": 100,
-                    "confidence_lower": 100,
-                    "confidence_upper": 100,
-                }
-            ]
-        }
-    )
+    model_config = ConfigDict(json_schema_extra={"examples": [{"company_id": None, "assessment_type": "screening", "assessment_date": "2026-02-03", "primary_assessor": "string", "secondary_assessor": "string", "vr_score": 100, "confidence_lower": 100, "confidence_upper": 100}]})
     company_id: UUID
     assessment_type: AssessmentType
     assessment_date: date = Field(default_factory=lambda: datetime.now(timezone.utc).date())
@@ -50,14 +30,9 @@ class AssessmentCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_confidence_bounds(self):
-        if (
-            self.confidence_lower is not None
-            and self.confidence_upper is not None
-            and self.confidence_lower > self.confidence_upper
-        ):
+        if (self.confidence_lower is not None and self.confidence_upper is not None and self.confidence_lower > self.confidence_upper):
             raise ValueError("confidence_lower must be <= confidence_upper")
         return self
-
 
 class AssessmentUpdate(BaseModel):
     status: AssessmentStatus | None = None
@@ -69,18 +44,12 @@ class AssessmentUpdate(BaseModel):
 
     @model_validator(mode="after")
     def validate_confidence_bounds(self):
-        if (
-            self.confidence_lower is not None
-            and self.confidence_upper is not None
-            and self.confidence_lower > self.confidence_upper
-        ):
+        if (self.confidence_lower is not None and self.confidence_upper is not None and self.confidence_lower > self.confidence_upper):
             raise ValueError("confidence_lower must be <= confidence_upper")
         return self
 
-
 class AssessmentStatusUpdate(BaseModel):
     status: AssessmentStatus
-
 
 class AssessmentOut(BaseModel):
     id: UUID
